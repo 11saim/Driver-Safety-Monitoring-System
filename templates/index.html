@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Driver Safety AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;400;600;700&family=Barlow+Condensed:wght@500;700&display=swap" rel="stylesheet">
+
+<style>
+/* ─── TOKENS ─────────────────────────────────── */
+:root {
+  --bg:        #080c12;
+  --panel:     #0d1520;
+  --border:    #1a2d45;
+  --accent:    #00d4ff;
+  --accent2:   #00ff9d;
+  --warn:      #ff4444;
+  --warn2:     #ffaa00;
+  --text:      #cdd8e8;
+  --muted:     #4a6080;
+  --mono:      'Share Tech Mono', monospace;
+  --sans:      'Barlow', sans-serif;
+  --cond:      'Barlow Condensed', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Grid noise overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,212,255,.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,212,255,.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ─── HEADER ─────────────────────────────────── */
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 32px;
+  border-bottom: 1px solid var(--border);
+  position: relative; z-index: 2;
+  background: rgba(13,21,32,.9);
+  backdrop-filter: blur(8px);
+}
+
+.logo-icon {
+  width: 40px; height: 40px;
+  background: linear-gradient(135deg, var(--accent), #0070ff);
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 0 20px rgba(0,212,255,.4);
+}
+
+header h1 {
+  font-family: var(--cond);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: #fff;
+}
+header h1 span { color: var(--accent); }
+
+.header-right {
+  margin-left: auto;
+  display: flex; gap: 20px; align-items: center;
+}
+
+.sys-badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  display: flex; align-items: center; gap: 6px;
+}
+.sys-badge .dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--muted);
+  animation: pulse 2s ease-in-out infinite;
+}
+.sys-badge.active .dot { background: var(--accent2); }
+
+@keyframes pulse {
+  0%,100% { opacity:1; } 50% { opacity:.3; }
+}
+
+/* ─── LAYOUT ─────────────────────────────────── */
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  grid-template-rows: auto 1fr;
+  gap: 0;
+  min-height: calc(100vh - 57px);
+  position: relative; z-index: 1;
+}
+
+/* ─── UPLOAD ZONE ────────────────────────────── */
+.upload-bar {
+  grid-column: 1 / -1;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(13,21,32,.6);
+}
+
+.file-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  transition: all .2s;
+  font-family: var(--mono);
+}
+.file-label:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(0,212,255,.04);
+}
+.file-label input { display: none; }
+
+#filename-display {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity .3s;
+}
+
+.start-btn {
+  padding: 10px 28px;
+  background: linear-gradient(135deg, var(--accent), #0070ff);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-family: var(--cond);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: opacity .2s, transform .1s;
+  box-shadow: 0 0 24px rgba(0,212,255,.3);
+}
+.start-btn:hover { opacity:.9; transform: scale(1.02); }
+.start-btn:active { transform: scale(.98); }
+.start-btn:disabled { opacity:.4; cursor:not-allowed; transform:none; }
+
+/* shimmer */
+.start-btn::after {
+  content: '';
+  position: absolute; top:0; left:-60%;
+  width:50%; height:100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.2), transparent);
+  animation: shimmer 2.4s ease-in-out infinite;
+}
+@keyframes shimmer { to { left:140%; } }
+
+/* ─── VIDEO PANEL ────────────────────────────── */
+.video-panel {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.video-wrapper {
+  position: relative;
+  background: #000;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 16/9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Corner brackets */
+.video-wrapper::before, .video-wrapper::after {
+  content: '';
+  position: absolute;
+  width: 24px; height: 24px;
+  border-color: var(--accent);
+  border-style: solid;
+  z-index: 3;
+}
+.video-wrapper::before { top:8px; left:8px; border-width: 2px 0 0 2px; }
+.video-wrapper::after  { bottom:8px; right:8px; border-width: 0 2px 2px 0; }
+
+#videoFeed {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: none;
+  border-radius: 12px;
+}
+#videoFeed.active { display: block; }
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.placeholder svg { opacity: .3; }
+.placeholder p { font-size: 13px; font-family: var(--mono); }
+
+/* Drowsiness alert flash */
+.drowsy-flash {
+  position: absolute; inset: 0;
+  border-radius: 12px;
+  border: 3px solid var(--warn);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
+  animation: flash-border 1s ease-in-out infinite;
+}
+.drowsy-flash.active { opacity: 1; }
+@keyframes flash-border { 0%,100%{opacity:1;} 50%{opacity:.2;} }
+
+/* REC badge */
+.rec-badge {
+  position: absolute; top: 14px; left: 14px;
+  background: rgba(0,0,0,.7);
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 3px 10px 3px 6px;
+  border-radius: 4px;
+  display: none;
+  align-items: center; gap: 5px;
+  z-index: 5;
+}
+.rec-badge.active { display: flex; }
+.rec-dot { width:7px;height:7px; background: var(--warn); border-radius:50%; animation: pulse .9s ease-in-out infinite; }
+
+/* ─── SIDEBAR ────────────────────────────────── */
+.sidebar {
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+}
+
+.sidebar-section {
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-title {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: .15em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 14px;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ── Driver State ── */
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.metric-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+.metric-value {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: bold;
+  color: var(--accent2);
+}
+
+/* EAR gauge bar */
+.ear-bar-track {
+  width: 100%;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  margin-top: 4px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+.ear-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent2);
+  transition: width .3s, background .3s;
+  width: 60%;
+}
+
+/* Alert pill */
+.alert-pill {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-family: var(--cond);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-align: center;
+  border: 1px solid transparent;
+  transition: all .3s;
+  margin-bottom: 8px;
+}
+.alert-pill.ok    { background: rgba(0,255,157,.08); border-color: rgba(0,255,157,.2); color: var(--accent2); }
+.alert-pill.warn  { background: rgba(255,170,0,.12);  border-color: rgba(255,170,0,.4); color: var(--warn2); animation: flash-bg .8s ease-in-out infinite; }
+.alert-pill.crit  { background: rgba(255,68,68,.15);  border-color: rgba(255,68,68,.4); color: var(--warn);  animation: flash-bg .5s ease-in-out infinite; }
+@keyframes flash-bg { 0%,100%{opacity:1;} 50%{opacity:.5;} }
+
+/* ── Detected Signs ── */
+.sign-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 60px;
+}
+
+.sign-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(0,212,255,.04);
+  border: 1px solid rgba(0,212,255,.15);
+  border-radius: 8px;
+  animation: slide-in .25s ease;
+  transition: opacity .5s;
+}
+@keyframes slide-in { from { opacity:0; transform:translateX(8px); } }
+
+.sign-icon {
+  width: 32px; height: 32px;
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.sign-icon.red   { background: rgba(220,30,30,.2); border: 1px solid rgba(220,30,30,.4); }
+.sign-icon.blue  { background: rgba(0,140,255,.2); border: 1px solid rgba(0,140,255,.4); }
+.sign-icon.amber { background: rgba(255,170,0,.2); border: 1px solid rgba(255,170,0,.4); }
+.sign-icon.green { background: rgba(0,255,157,.15); border: 1px solid rgba(0,255,157,.3); }
+
+.sign-text {
+  flex: 1;
+}
+.sign-name {
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: 13px;
+  color: #fff;
+  line-height: 1.2;
+}
+.sign-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.no-signs {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  padding: 16px 0;
+}
+
+/* ── Tips ── */
+.tip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tip {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+.tip strong { color: var(--text); font-weight: 600; }
+
+/* ─── SCROLLBAR ──────────────────────────────── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ─── RESPONSIVE ─────────────────────────────── */
+@media (max-width: 768px) {
+  .layout { grid-template-columns: 1fr; }
+  .sidebar { border-left: none; border-top: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo-icon">🛡️</div>
+  <h1>DRIVER <span>SAFETY</span> AI</h1>
+  <div class="header-right">
+    <div class="sys-badge" id="sysBadge">
+      <span class="dot"></span>
+      <span id="sysLabel">STANDBY</span>
+    </div>
+  </div>
+</header>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+  <!-- UPLOAD BAR -->
+  <div class="upload-bar">
+    <label class="file-label">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+      </svg>
+      Choose dashcam video
+      <input type="file" id="videoInput" accept="video/*">
+    </label>
+    <span id="filename-display">—</span>
+    <button class="start-btn" id="startBtn" onclick="upload()" disabled>▶ START DETECTION</button>
+  </div>
+
+  <!-- VIDEO PANEL -->
+  <div class="video-panel">
+    <div class="video-wrapper" id="videoWrapper">
+      <div class="placeholder" id="placeholder">
+        <svg width="64" height="64" fill="none" stroke="currentColor" stroke-width="1" viewBox="0 0 24 24">
+          <path d="M15 10l4.55-2.28A1 1 0 0121 8.68v6.64a1 1 0 01-1.45.9L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/>
+        </svg>
+        <p>Upload a dashcam video to begin</p>
+      </div>
+      <img id="videoFeed" alt="Detection feed">
+      <div class="drowsy-flash" id="drowsyFlash"></div>
+      <div class="rec-badge" id="recBadge"><span class="rec-dot"></span> LIVE</div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <!-- DRIVER STATE -->
+    <div class="sidebar-section">
+      <div class="section-title">Driver State</div>
+
+      <div class="alert-pill ok" id="alertPill">✓ DRIVER ALERT</div>
+
+      <div class="metric-row">
+        <span class="metric-label">EAR Score</span>
+        <span class="metric-value" id="earValue">—</span>
+      </div>
+      <div class="ear-bar-track">
+        <div class="ear-bar-fill" id="earBar"></div>
+      </div>
+
+      <div class="metric-row">
+        <span class="metric-label">Eye Status</span>
+        <span class="metric-value" id="eyeStatus" style="color: var(--muted)">—</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">Yawn</span>
+        <span class="metric-value" id="yawnStatus" style="color: var(--muted)">—</span>
+      </div>
+    </div>
+
+    <!-- DETECTED SIGNS -->
+    <div class="sidebar-section" style="flex:1">
+      <div class="section-title">Detected Signs</div>
+      <div class="sign-list" id="signList">
+        <p class="no-signs">No signs detected</p>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+</div>
+
+<!-- ─── SIGN CONFIG (JS) ─────────────────────── -->
+<script>
+const SIGN_META = {
+  doNotEnter:         { label: "Do Not Enter",     sub: "Prohibited",       icon: "⛔", cls: "red"   },
+  stop:               { label: "Stop Sign",         sub: "Full stop required", icon: "🛑", cls: "red"   },
+  pedestrianCrossing: { label: "Pedestrian Xing",  sub: "Slow down",        icon: "🚶", cls: "blue"  },
+  yield:              { label: "Yield",             sub: "Give way",         icon: "⚠️", cls: "amber" },
+  speedLimit15:       { label: "Speed Limit ",   sub: "Sign Detected",         icon: "🔢", cls: "green" },
+  speedLimit25:       { label: "Speed Limit ",   sub: "Sign Detected",         icon: "🔢", cls: "green" },
+  speedLimit30:       { label: "Speed Limit ",   sub: "Sign Detected",         icon: "🔢", cls: "green" },
+  speedLimit35:       { label: "Speed Limit ",   sub: "Sign Detected",         icon: "🔢", cls: "green" },
+  speedLimit40:       { label: "Speed Limit ",   sub: "Sign Detected",         icon: "🔢", cls: "green" },
+  speedLimit45:       { label: "Speed Limit ",   sub: "Sign Detected",         icon: "🔢", cls: "green" },
+  speedLimit50:       { label: "Speed Limit ",   sub: "Sign Detected",         icon: "🔢", cls: "green" },
+  speedLimit65:       { label: "Speed Limit ",   sub: "Sign Detected",         icon: "🔢", cls: "green" },
+};
+
+let polling = false;
+
+// ── File picker ──
+document.getElementById('videoInput').addEventListener('change', function() {
+  const f = this.files[0];
+  if (!f) return;
+  const el = document.getElementById('filename-display');
+  el.textContent = f.name;
+  el.style.opacity = '1';
+  document.getElementById('startBtn').disabled = false;
+});
+
+// ── Upload & start ──
+function upload() {
+  const file = document.getElementById('videoInput').files[0];
+  if (!file) return;
+
+  const btn = document.getElementById('startBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Uploading…';
+
+  const fd = new FormData();
+  fd.append('video', file);
+
+  fetch('/upload', { method: 'POST', body: fd })
+    .then(() => {
+      const feed = document.getElementById('videoFeed');
+      feed.src = '/video_feed?' + Date.now();
+      feed.classList.add('active');
+      document.getElementById('placeholder').style.display = 'none';
+      document.getElementById('recBadge').classList.add('active');
+
+      const badge = document.getElementById('sysBadge');
+      badge.classList.add('active');
+      document.getElementById('sysLabel').textContent = 'LIVE';
+
+      btn.textContent = '▶ START DETECTION';
+      btn.disabled = false;
+
+      if (!polling) startPolling();
+    })
+    .catch(() => {
+      btn.textContent = '▶ START DETECTION';
+      btn.disabled = false;
+    });
+}
+
+// ── Status polling ──
+function startPolling() {
+  polling = true;
+  setInterval(async () => {
+    try {
+      const res  = await fetch('/status');
+      const data = await res.json();
+      updateSidebar(data);
+    } catch {}
+  }, 500);
+}
+
+function updateSidebar({ ear, drowsy, yawn, signs }) {
+  // EAR
+  const earEl  = document.getElementById('earValue');
+  const earBar = document.getElementById('earBar');
+  const eyeSt  = document.getElementById('eyeStatus');
+  const pct    = Math.min(ear / 0.35, 1) * 100;
+
+  earEl.textContent = ear > 0 ? ear.toFixed(3) : '—';
+  earBar.style.width = pct + '%';
+
+  if (ear > 0) {
+    if (ear > 0.22) {
+      earBar.style.background = 'var(--accent2)';
+      eyeSt.textContent = 'OPEN';
+      eyeSt.style.color  = 'var(--accent2)';
+    } else {
+      earBar.style.background = 'var(--warn)';
+      eyeSt.textContent = 'CLOSING';
+      eyeSt.style.color  = 'var(--warn)';
+    }
+  }
+
+  // Yawn
+  const yawnEl = document.getElementById('yawnStatus');
+  yawnEl.textContent = yawn ? 'DETECTED' : 'Normal';
+  yawnEl.style.color  = yawn ? 'var(--warn2)' : 'var(--muted)';
+
+  // Alert pill + border flash
+  const pill  = document.getElementById('alertPill');
+  const flash = document.getElementById('drowsyFlash');
+
+  if (drowsy) {
+    pill.className  = 'alert-pill crit';
+    pill.textContent = '⚠ DROWSINESS ALERT';
+    flash.classList.add('active');
+  } else if (yawn) {
+    pill.className  = 'alert-pill warn';
+    pill.textContent = '⚡ YAWN DETECTED';
+    flash.classList.remove('active');
+  } else {
+    pill.className  = 'alert-pill ok';
+    pill.textContent = '✓ DRIVER ALERT';
+    flash.classList.remove('active');
+  }
+
+  // Signs
+  const list = document.getElementById('signList');
+  if (signs.length === 0) {
+    list.innerHTML = '<p class="no-signs">No signs detected</p>';
+  } else {
+    list.innerHTML = signs.map(s => {
+      const m = SIGN_META[s] || { label: s, sub: '', icon: '🚦', cls: 'green' };
+      return `
+        <div class="sign-item">
+          <div class="sign-icon ${m.cls}">${m.icon}</div>
+          <div class="sign-text">
+            <div class="sign-name">${m.label}</div>
+            <div class="sign-sub">${m.sub}</div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+}
+</script>
+</body>
+</html>
